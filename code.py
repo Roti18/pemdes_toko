@@ -1,36 +1,36 @@
 import os
+import sqlite3
 import sys
 
-from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtSql import QSqlDatabase, QSqlQuery, QSqlTableModel
-from PyQt6.QtWidgets import QApplication, QMainWindow, QTabWidget, QTableView
+from PyQt6.QtCore import Qt
+from PyQt6.QtSql import QSqlDatabase, QSqlTableModel
+from PyQt6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLineEdit,
+    QMainWindow,
+    QPushButton,
+    QTableView,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
-basedir = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(basedir, "toko.db")
+# basedir = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = "toko.db"
 
 
 def setup_database(db):
-    """Setup tabel & data awal sekali saja saat file database baru dibuat.
-    Bersih tanpa 'IF NOT EXISTS' dan tanpa percabangan 'if count == 0'."""
-    query = QSqlQuery(db)
+    query = db.cursor()
 
-    # --- Tabel Barang (sesuai ERD baru) ---
-    query.exec("""CREATE TABLE barang (
+    query.execute("""CREATE TABLE barang (
         id_barang INTEGER PRIMARY KEY AUTOINCREMENT,
         nama_barang VARCHAR(100) NOT NULL,
         harga INTEGER NOT NULL,
         satuan VARCHAR(20) NOT NULL,
         stok INTEGER NOT NULL DEFAULT 0)""")
 
-    # --- Tabel Penjaga ---
-    query.exec("""CREATE TABLE penjaga (
-        id_penjaga INTEGER PRIMARY KEY AUTOINCREMENT,
-        nama VARCHAR(100) NOT NULL,
-        no_telp VARCHAR(20),
-        shift VARCHAR(20))""")
-
-    # --- Data Barang (10 item) ---
-    query.exec("""INSERT INTO barang (nama_barang, harga, satuan, stok) VALUES
+    query.execute("""INSERT INTO barang (nama_barang, harga, satuan, stok) VALUES
         ('Indomie', 3500, 'bungkus', 200),
         ('Teh Botol', 5000, 'botol', 100),
         ('Beras 5kg', 70000, 'karung', 40),
@@ -42,73 +42,137 @@ def setup_database(db):
         ('Gula Pasir 1kg', 16000, 'kg', 50),
         ('Kopi Sachet', 1500, 'sachet', 300)""")
 
-    # --- Data Penjaga (5 orang) ---
-    query.exec("""INSERT INTO penjaga (nama, no_telp, shift) VALUES
+    query.execute("""CREATE TABLE penjaga (
+        id_penjaga INTEGER PRIMARY KEY AUTOINCREMENT,
+        nama VARCHAR(100) NOT NULL,
+        no_telp VARCHAR(20),
+        shift VARCHAR(20))""")
+
+    query.execute("""INSERT INTO penjaga (nama, no_telp, shift) VALUES
         ('Siti Aminah',    '081234500001', 'Pagi'),
         ('Budi Santoso',   '081234500002', 'Siang'),
         ('Rina Wulandari', '081234500003', 'Pagi'),
         ('Agus Salim',     '081234500004', 'Malam'),
         ('Dewi Lestari',   '081234500005', 'Siang')""")
 
+    query.execute("""CREATE TABLE transaksi (
+        id_transaksi INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_barang INTEGER NOT NULL,
+        id_penjaga INTEGER NOT NULL,
+        tanggal DATE NOT NULL,
+        qty INTEGER NOT NULL,
+        total_harga INTEGER NOT NULL,
+        FOREIGN KEY (id_barang) REFERENCES barang(id_barang),
+        FOREIGN KEY (id_penjaga) REFERENCES penjaga(id_penjaga))""")
+
+    query.execute("""INSERT INTO transaksi
+        (id_barang, id_penjaga, tanggal, qty, total_harga) VALUES
+        (1, 1, '2026-11-18', 10, 35000),
+        (2, 1, '2026-11-18', 2, 10000),
+        (3, 2, '2026-11-18', 1, 70000),
+        (4, 2, '2026-11-19', 3, 33000),
+        (7, 3, '2026-11-19', 4, 12000),
+        (10, 4, '2026-11-20', 10, 15000),
+        (8, 5, '2026-11-20', 2, 36000),
+        (9, 5, '2026-11-20', 1, 16000)""")
+
+    db.commit()
+
+
+def tampilkan(db):
+    query = db.cursor()
+
+    query.execute("SELECT * FROM barang")
+    print("\n=== DATA BARANG ===")
+    print("ID | Nama Barang | Harga | Satuan | Stok")
+    print(query.fetchall())
+
+    query.execute("SELECT * FROM penjaga")
+    print("\n=== DATA PENJAGA ===")
+    print("ID | Nama | No. Telp | Shift")
+    print(query.fetchall())
+
+    query.execute("SELECT * FROM transaksi")
+    print("\n=== DATA TRANSAKSI ===")
+    print(
+        "ID Transaksi | ID Barang | ID Penjaga | No Nota | Tanggal | Qty | Total Harga"
+    )
+    print(query.fetchall())
+
 
 class MainWindow(QMainWindow):
-    def __init__(self, db):
+    def __init__(self):
         super().__init__()
         self.setWindowTitle("Sistem Toko Kelontong")
-        self.setMinimumSize(QSize(800, 500))
+        self.resize(900, 550)
 
-        # Tab: satu tab untuk tiap tabel
+        self.db = QSqlDatabase.addDatabase("QSQLITE")
+        self.db.setDatabaseName(DB_PATH)
+        self.db.open()
+
         self.tabs = QTabWidget()
 
-        # --- Tab Barang ---
-        self.table = QTableView()
-        self.model = QSqlTableModel(self, db=db)
-        self.model.setTable("barang")
-        self.model.select()
+        # ===== TABEL BARANG (tiru blok ini, ganti nama tabel & kolom) =====
+        self.model_barang = QSqlTableModel(self, self.db)
+        self.model_barang.setTable("barang")
+        self.model_barang.select()
 
-        # Header kolom Barang
-        self.model.setHeaderData(0, Qt.Orientation.Horizontal, "ID Barang")
-        self.model.setHeaderData(1, Qt.Orientation.Horizontal, "Nama Barang")
-        self.model.setHeaderData(2, Qt.Orientation.Horizontal, "Harga (Rp)")
-        self.model.setHeaderData(3, Qt.Orientation.Horizontal, "Satuan")
-        self.model.setHeaderData(4, Qt.Orientation.Horizontal, "Stok")
+        self.table_barang = QTableView()
+        self.table_barang.setModel(self.model_barang)
 
-        self.table.setModel(self.model)
-        self.tabs.addTab(self.table, "Barang")
+        # 2 input filter
+        self.filter_nama = QLineEdit()
+        self.filter_nama.setPlaceholderText("Filter nama barang")
+        self.filter_satuan = QLineEdit()
+        self.filter_satuan.setPlaceholderText("Filter satuan")
+        self.filter_nama.textChanged.connect(self.filter_barang)
+        self.filter_satuan.textChanged.connect(self.filter_barang)
 
-        # --- Tab Penjaga (bagian: penjaga) ---
-        self.table_penjaga = QTableView()
-        self.model_penjaga = QSqlTableModel(self, db=db)
-        self.model_penjaga.setTable("penjaga")
-        self.model_penjaga.select()
+        # tombol ke tampilan per-record
+        self.btn_record_barang = QPushButton("Buka Record")
+        self.btn_record_barang.clicked.connect(self.buka_record_barang)
 
-        self.model_penjaga.setHeaderData(0, Qt.Orientation.Horizontal, "ID Penjaga")
-        self.model_penjaga.setHeaderData(1, Qt.Orientation.Horizontal, "Nama")
-        self.model_penjaga.setHeaderData(2, Qt.Orientation.Horizontal, "No. Telp")
-        self.model_penjaga.setHeaderData(3, Qt.Orientation.Horizontal, "Shift")
+        atas = QHBoxLayout()
+        atas.addWidget(self.filter_nama)
+        atas.addWidget(self.filter_satuan)
+        atas.addWidget(self.btn_record_barang)
 
-        self.table_penjaga.setModel(self.model_penjaga)
-        self.tabs.addTab(self.table_penjaga, "Penjaga")
+        layout = QVBoxLayout()
+        layout.addLayout(atas)
+        layout.addWidget(self.table_barang)
+        tab_barang = QWidget()
+        tab_barang.setLayout(layout)
+        self.tabs.addTab(tab_barang, "Barang")
+        # ===== akhir tabel barang =====
 
         self.setCentralWidget(self.tabs)
+        self.show()
+
+    def filter_barang(self):
+        nama = self.filter_nama.text().replace("'", "''")
+        satuan = self.filter_satuan.text().replace("'", "''")
+        self.model_barang.setFilter(
+            f"nama_barang LIKE '%{nama}%' AND satuan LIKE '%{satuan}%'"
+        )
+
+    def buka_record_barang(self):
+        baris = max(self.table_barang.currentIndex().row(), 0)
+        # TODO: pindah ke tab Per Record (QDataWidgetMapper)
+        print("buka barang baris", baris)
 
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-
-    # Cek apakah file database toko.db sudah ada atau belum
     db_is_new = not os.path.exists(DB_PATH)
 
-    db = QSqlDatabase.addDatabase("QSQLITE")
-    db.setDatabaseName(DB_PATH)
+    connection = sqlite3.connect(DB_PATH)
 
-    if not db.open():
-        raise RuntimeError(f"Gagal membuka database: {db.lastError().text()}")
-
-    # Jika file database baru pertama kali dibuat, inisialisasi tabel & datanya
     if db_is_new:
-        setup_database(db)
+        setup_database(connection)
 
-    window = MainWindow(db)
-    window.show()
+    tampilkan(connection)
+    connection.close()
+
+    app = QApplication(sys.argv)
+    window = MainWindow()
+
     sys.exit(app.exec())
