@@ -220,3 +220,41 @@ if __name__ == "__main__":
     window = MainWindow(db)
     window.show()
     sys.exit(app.exec())
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, db):
+        super().__init__()
+        self.setWindowTitle("Sistem Toko Kelontong")
+        self.setMinimumSize(QSize(800, 500))
+
+        self.tabs = QTabWidget()
+
+        self.table = QTableView()
+        self.model = QSqlTableModel(self, db=db)
+        self.model.setTable("barang")
+        self.model.select()
+
+        self.model.setHeaderData(0, Qt.Orientation.Horizontal, "ID Barang")
+        self.model.setHeaderData(1, Qt.Orientation.Horizontal, "Nama Barang")
+        self.model.setHeaderData(2, Qt.Orientation.Horizontal, "Harga (Rp)")
+        self.model.setHeaderData(3, Qt.Orientation.Horizontal, "Satuan")
+        self.model.setHeaderData(4, Qt.Orientation.Horizontal, "Stok")
+
+        self.table.setModel(self.model)
+        self.tabs.addTab(self.table, "Barang")
+
+        self.table_penjaga = QTableView()
+        self.model_penjaga = QSqlTableModel(self, db=db)
+        self.model_penjaga.setTable("penjaga")
+        self.model_penjaga.select()
+
+        self.model_penjaga.setHeaderData(0, Qt.Orientation.Horizontal, "ID Penjaga")
+        self.model_penjaga.setHeaderData(1, Qt.Orientation.Horizontal, "Nama")
+        self.model_penjaga.setHeaderData(2, Qt.Orientation.Horizontal, "No. Telp")
+        self.model_penjaga.setHeaderData(3, Qt.Orientation.Horizontal, "Shift")
+
+        self.table_penjaga.setModel(self.model_penjaga)
+        self.tabs.addTab(self.table_penjaga, "Penjaga")
+
+        self.setCentralWidget(self.tabs)
