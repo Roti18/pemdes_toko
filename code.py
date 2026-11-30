@@ -112,53 +112,53 @@ class MainWindow(QMainWindow):
 
         self.tabs = QTabWidget()
 
-        # ===== TABEL BARANG (tiru blok ini, ganti nama tabel & kolom) =====
-        self.model_barang = QSqlTableModel(self, self.db)
-        self.model_barang.setTable("barang")
-        self.model_barang.select()
+        # ===== TABEL TRANSAKSI =====
+        self.model_transaksi = QSqlTableModel(self, self.db)
+        self.model_transaksi.setTable("transaksi")
+        self.model_transaksi.select()
 
-        self.table_barang = QTableView()
-        self.table_barang.setModel(self.model_barang)
+        self.table_transaksi = QTableView()
+        self.table_transaksi.setModel(self.model_transaksi)
 
         # 2 input filter
-        self.filter_nama = QLineEdit()
-        self.filter_nama.setPlaceholderText("Filter nama barang")
-        self.filter_satuan = QLineEdit()
-        self.filter_satuan.setPlaceholderText("Filter satuan")
-        self.filter_nama.textChanged.connect(self.filter_barang)
-        self.filter_satuan.textChanged.connect(self.filter_barang)
+        self.filter_tanggal = QLineEdit()
+        self.filter_tanggal.setPlaceholderText("Filter tanggal (2026-11-18)")
+        self.filter_id_barang = QLineEdit()
+        self.filter_id_barang.setPlaceholderText("Filter ID barang")
+        self.filter_tanggal.textChanged.connect(self.filter_transaksi)
+        self.filter_id_barang.textChanged.connect(self.filter_transaksi)
 
         # tombol ke tampilan per-record
-        self.btn_record_barang = QPushButton("Buka Record")
-        self.btn_record_barang.clicked.connect(self.buka_record_barang)
+        self.btn_record_transaksi = QPushButton("Buka Record")
+        self.btn_record_transaksi.clicked.connect(self.buka_record_transaksi)
 
         atas = QHBoxLayout()
-        atas.addWidget(self.filter_nama)
-        atas.addWidget(self.filter_satuan)
-        atas.addWidget(self.btn_record_barang)
+        atas.addWidget(self.filter_tanggal)
+        atas.addWidget(self.filter_id_barang)
+        atas.addWidget(self.btn_record_transaksi)
 
         layout = QVBoxLayout()
         layout.addLayout(atas)
-        layout.addWidget(self.table_barang)
-        tab_barang = QWidget()
-        tab_barang.setLayout(layout)
-        self.tabs.addTab(tab_barang, "Barang")
-        # ===== akhir tabel barang =====
+        layout.addWidget(self.table_transaksi)
+        tab_transaksi = QWidget()
+        tab_transaksi.setLayout(layout)
+        self.tabs.addTab(tab_transaksi, "Transaksi")
+        # ===== akhir tabel transaksi =====
 
         self.setCentralWidget(self.tabs)
         self.show()
 
-    def filter_barang(self):
-        nama = self.filter_nama.text().replace("'", "''")
-        satuan = self.filter_satuan.text().replace("'", "''")
-        self.model_barang.setFilter(
-            f"nama_barang LIKE '%{nama}%' AND satuan LIKE '%{satuan}%'"
+    def filter_transaksi(self):
+        tanggal = self.filter_tanggal.text().replace("'", "''")
+        id_barang = self.filter_id_barang.text().replace("'", "''")
+        self.model_transaksi.setFilter(
+            f"tanggal LIKE '%{tanggal}%' AND id_barang LIKE '%{id_barang}%'"
         )
 
-    def buka_record_barang(self):
-        baris = max(self.table_barang.currentIndex().row(), 0)
+    def buka_record_transaksi(self):
+        baris = max(self.table_transaksi.currentIndex().row(), 0)
         # TODO: pindah ke tab Per Record (QDataWidgetMapper)
-        print("buka barang baris", baris)
+        print("buka transaksi baris", baris)
 
 
 if __name__ == "__main__":
