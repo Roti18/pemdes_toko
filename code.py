@@ -156,9 +156,8 @@ class MainWindow(QMainWindow):
         )
 
     def buka_record_transaksi(self):
-        baris = max(self.table_transaksi.currentIndex().row(), 0)
-        # TODO: pindah ke tab Per Record (QDataWidgetMapper)
-        print("buka transaksi baris", baris)
+        pass
+        # print("buka transaksi baris", baris)
 
 
 if __name__ == "__main__":
