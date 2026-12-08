@@ -591,3 +591,605 @@ Kutip dari user **menutup teks**, lalu `OR ...` dibaca sebagai **perintah**. Art
 **Singkatnya:** `'` adalah tanda buka/tutup teks di SQL. Kutip dari ketikan user harus diubah jadi `''` supaya dibaca sebagai huruf biasa, bukan penutup teks.
 
 ---
+
+## 16. Sebenarnya `.replace("'", "''")` nggak perlu kan, kalau nggak ada yang ngetik `'` berarti aman?
+
+**Secara teknis iya.** Kalau tidak ada yang mengetik `'`, filternya jalan normal walaupun tanpa replace.
+
+**Tapi tetap lebih baik dipakai**, karena:
+1. **Kita tidak bisa mengatur apa yang diketik user.** Salah ketik saja (`2026'11`) sudah bikin query error.
+2. **Rawan dites dosen.** Mengetik `'` di kotak input itu cara klasik untuk ngetes aplikasi tahan error atau tidak.
+3. **Biayanya cuma 1 method per input**, jauh lebih murah daripada aplikasi error pas demo.
+
+Aturan umum: **input dari user tidak boleh langsung dipercaya**, harus diamankan dulu sebelum masuk ke query SQL.
+
+Kalau ditanya dosen: *"Untuk escape tanda kutip, supaya kalau user mengetik `'` query-nya tidak error dan aman dari SQL injection."*
+
+---
+
+## 17. Tugas: tampilkan per-record di sub window (MDI) dengan 2 tabel berbeda, query berbeda (`code_mdi.py`)
+
+File baru `code_mdi.py` = salinan `code.py`, tapi table view + filter dihapus. Isi jendela utama langsung `QMdiArea` (w14) dengan 2 sub window **preview** (baca saja, tanpa tambah/edit):
+
+| Sub window | Tabel | Query | Model |
+|---|---|---|---|
+| Record Transaksi | `transaksi` | `SELECT * FROM transaksi` | `self.model_transaksi` |
+| Record Barang | `barang` | `SELECT * FROM barang` | `self.model_barang` |
+
+Tiap sub window: `QFormLayout` + `QDataWidgetMapper` (w13) + tombol **Previous** / **Next**.
+
+```python
+self.mdi = QMdiArea()                                  # w14: wadah sub window
+self.model_barang = QSqlTableModel(self, self.db)      # w12
+self.model_barang.setTable("barang")                   # query: SELECT * FROM barang
+self.model_barang.select()
+self.mapper_barang = QDataWidgetMapper()               # w13
+self.mapper_barang.setModel(self.model_barang)
+self.mapper_barang.addMapping(self.b_nama, 1)          # kotak b_nama <- kolom 1 (nama_barang)
+self.mapper_barang.toFirst()                           # tampilkan record pertama
+prev_b.clicked.connect(self.mapper_barang.toPrevious)  # tombol navigasi
+next_b.clicked.connect(self.mapper_barang.toNext)
+self.mdi.addSubWindow(sub_barang)                      # w14: widget jadi sub window
+self.setCentralWidget(self.mdi)                        # MDI jadi isi jendela utama
+```
+
+---
+
+## 18. Yakin nggak ada query/fungsi di `code_mdi.py` yang di luar materi (w1 to w14)?
+
+Awalnya **ada**, sudah diganti semua:
+
+| Sebelumnya (di luar materi) | Diganti dengan (ada di materi) |
+|---|---|
+| `fieldIndex("kolom")` | nomor kolom langsung, `addMapping(widget, 1)` (w13) |
+| `mapper.setSubmitPolicy(ManualSubmit)` | `model.setEditStrategy(OnManualSubmit)` (w11) |
+| `mapper.toLast()`, `mapper.setCurrentIndex()` | `insertRow(0)` + `toFirst()` (w11, w13) |
+| `currentIndexChanged` + `index().data()` (label ID) | ID tidak ditampilkan |
+| `setAttribute(WA_DeleteOnClose)`, `setActiveSubWindow` | dihapus (sama seperti w14) |
+| `lambda` + fungsi helper `buat_sub_window` | method biasa per tabel (`tambah_barang`, `simpan_barang`, dst) |
+
+Yang dipakai sekarang: `QSqlTableModel` + `setTable/select/setEditStrategy/insertRow/submitAll/revertAll` (w11, w12), `QDataWidgetMapper` + `addMapping/toFirst/toPrevious/toNext/submit` + `QFormLayout/QSpinBox/QLabel` (w13), `QMdiArea` + `addSubWindow/cascadeSubWindows/tileSubWindows` (w14).
+
+---
+
+## 19. Nggak usah CRUD, fokus ke preview aja
+
+Tombol Tambah/Simpan beserta `setEditStrategy`, `insertRow`, `submitAll`, `revertAll`, `mapper.submit` dihapus dari `code_mdi.py`. Sekarang tiap sub window cuma:
+- form berisi `QLineEdit` yang di-`setReadOnly(True)` (w3/week03e.py), jadi data hanya bisa dilihat;
+- tombol **Previous** / **Next** untuk pindah record.
+
+Karena tidak ada tambah data lagi, ID (kolom 0) ditampilkan lagi di form.
+
+---
+
+## 20. Nggak usah tombol Cascade/Tile dan loop `setReadOnly`, cukup QLineEdit biasa
+
+Sudah dihapus. Sekarang `self.setCentralWidget(self.mdi)` langsung, isinya 2 sub window, tiap sub window cuma form `QLineEdit` + tombol **Previous** / **Next**.
+
+Catatan: tanpa `setReadOnly`, kotak **bisa diketik**. Kalau diketik lalu pindah record, perubahannya ikut tersimpan ke database (default `QDataWidgetMapper` = AutoSubmit, default `QSqlTableModel` = OnRowChange). Jadi saat demo, jangan ketik di kotak kalau tidak mau datanya berubah.
+
+---
+
+## 21. Kan sudah ada QLineEdit, terus gunanya QFormLayout apa? QLineEdit bukannya bisa nerima input?
+
+Betul, **QLineEdit** itu kotak isian 1 baris. Kotak ini bisa **menampilkan** teks dan juga **menerima input** dari user. Di `code_mdi.py`, `QDataWidgetMapper` mengisi kotak ini dengan data record yang sedang aktif (`addMapping(self.b_nama, 1)`).
+
+**QFormLayout** bukan widget, tapi **layout** (pengatur posisi). Tugasnya menyusun pasangan **label + kotak** jadi 2 kolom rapi: label di kiri, kotak di kanan, 1 pasangan per baris.
+
+```python
+form_b = QFormLayout()
+form_b.addRow(QLabel("Nama Barang"), self.b_nama)   # 1 baris: label kiri, QLineEdit kanan
+form_b.addRow(QLabel("Harga"), self.b_harga)
+```
+Hasilnya:
+```
+Nama Barang  [ Indomie   ]
+Harga        [ 3500      ]
+Satuan       [ bungkus   ]
+```
+
+| | QLineEdit | QFormLayout |
+|---|---|---|
+| Jenis | widget (kelihatan di layar) | layout (tidak kelihatan, cuma mengatur posisi) |
+| Tugas | tempat teks: tampil & input | menyusun label + widget jadi baris-baris rapi |
+| Analogi | kotak formulir | kertas formulir bergaris yang menata kotak-kotaknya |
+
+**Kalau tanpa QFormLayout**, tiap baris harus dibuat manual pakai `QHBoxLayout` (label + kotak) lalu semua baris ditumpuk pakai `QVBoxLayout`. Hasilnya sama tapi kodenya lebih panjang, dan labelnya belum tentu sejajar.
+
+Jadi keduanya dipakai bersama: QLineEdit = **isinya**, QFormLayout = **susunannya**.
+
+---
+
+## 22. `self.mapper_barang.toFirst()` buat apa? Apakah nge-set ke data awal dulu?
+
+**Iya.** `toFirst()` = pindahkan mapper ke **record pertama** (baris ke-0), lalu isi semua kotak dengan data baris itu.
+
+Kenapa perlu: setelah `setModel()` + `addMapping()`, mapper **belum menunjuk ke baris mana pun** (posisinya `-1`). Akibatnya semua kotak masih **kosong** saat aplikasi dibuka.
+
+Hasil tes (tabel `barang`):
+```
+tanpa toFirst : posisi -1  -> kotak Nama Barang = ''         (kosong)
+toFirst()     : posisi  0  -> kotak Nama Barang = 'Indomie'  (record pertama)
+```
+
+```python
+self.mapper_barang.setModel(self.model_barang)   # sambungkan ke data
+self.mapper_barang.addMapping(self.b_nama, 1)    # kotak <- kolom
+self.mapper_barang.toFirst()                     # tampilkan record pertama
+```
+
+Navigasi lain di `QDataWidgetMapper` (w13):
+
+| Method | Pindah ke |
+|---|---|
+| `toFirst()` | record pertama |
+| `toPrevious()` | record sebelumnya (tombol Previous) |
+| `toNext()` | record berikutnya (tombol Next) |
+
+Kalau `toFirst()` dihapus, form kosong sampai user klik **Next** (dari -1 jadi 0, baru muncul Indomie). Jadi `toFirst()` dipakai supaya begitu aplikasi dibuka, form langsung menampilkan data.
+
+---
+
+## 23. Berarti setiap run, dia selalu pindah ke indeks awal?
+
+**Iya.** `toFirst()` ada di dalam `__init__`, dan `__init__` jalan **1 kali setiap aplikasi dibuka** (`window = MainWindow()`). Jadi setiap run, form selalu mulai dari record pertama (indeks 0).
+
+- Posisi record **tidak diingat** antar run. Misalnya terakhir di record ke-5 lalu aplikasi ditutup, saat dibuka lagi tetap mulai dari record pertama.
+- Selama aplikasi berjalan, `toFirst()` **tidak dipanggil lagi**. Pindah record setelah itu cuma lewat tombol Previous/Next.
+- Kalau datanya berubah (misal ada record baru), yang tampil pertama tetap baris ke-0 dari hasil `SELECT * FROM barang`.
+
+---
+
+## 24. `toPrevious` dapet dari mana?
+
+`toPrevious` adalah **method bawaan** class `QDataWidgetMapper` dari PyQt6. Kita **tidak membuatnya sendiri**, makanya tidak ada `def toPrevious` di `code_mdi.py`.
+
+```python
+from PyQt6.QtWidgets import QDataWidgetMapper    # class-nya di-import di sini
+
+self.mapper_barang = QDataWidgetMapper()         # bikin objek mapper
+prev_b.clicked.connect(self.mapper_barang.toPrevious)   # pakai method bawaannya
+```
+
+Method bawaan `QDataWidgetMapper` yang dipakai: `setModel`, `addMapping`, `toFirst`, `toPrevious`, `toNext`. Semuanya sudah disediakan Qt, sama seperti `setText` di QLineEdit. Di materi dipakai persis sama di `w13/widget_mapper_controls.py`:
+```python
+prev_rec.clicked.connect(self.mapper.toPrevious)
+```
+
+**Kenapa ditulis tanpa kurung `()`?**
+- `toPrevious` (tanpa kurung) = **memberikan fungsinya** ke tombol, nanti dijalankan **saat tombol diklik**.
+- `toPrevious()` (pakai kurung) = **langsung dijalankan sekarang** (saat `__init__`), lalu yang dikirim ke `connect` adalah hasilnya (`None`). Aplikasi langsung error: `TypeError: argument 1 has unexpected type 'NoneType'`.
+
+Kalau sudah di record pertama lalu klik Previous, tidak terjadi apa-apa (tidak error), karena tidak ada record sebelumnya.
+
+---
+
+## 25. `toPrevious` ada di file mana?
+
+**1. Dipakai di project (`code_mdi.py`):**
+- `code_mdi.py:146` → `prev_t.clicked.connect(self.mapper_transaksi.toPrevious)`
+- `code_mdi.py:191` → `prev_b.clicked.connect(self.mapper_barang.toPrevious)`
+
+**2. Contoh di materi kuliah:**
+- `w13/widget_mapper_controls.py:90` → `prev_rec.clicked.connect(self.mapper.toPrevious)`
+
+**3. Asalnya (library PyQt6, ikut ter-install di `.venv`):**
+- `.venv/Lib/site-packages/PyQt6/QtWidgets.pyd` = kode aslinya (sudah dikompilasi dari C++ Qt, tidak bisa dibaca sebagai teks).
+- `.venv/Lib/site-packages/PyQt6/QtWidgets.pyi` = "daftar isi" untuk dibaca, baris 2350 dan 2359:
+```python
+class QDataWidgetMapper(QtCore.QObject):
+    ...
+    def toPrevious(self) -> None: ...
+    def toNext(self) -> None: ...
+    def toLast(self) -> None: ...
+    def toFirst(self) -> None: ...
+```
+`...` artinya isinya tidak ditulis di situ, karena kode aslinya ada di `.pyd`. File `.pyi` cuma memberi tahu nama method dan parameternya (dipakai juga oleh VS Code untuk autocomplete).
+
+Masuk ke kode kita lewat: `from PyQt6.QtWidgets import QDataWidgetMapper`.
+
+---
+
+## 26. Hapus tombol Previous/Next dan form, cukup tabelnya saja (preview MDI)
+
+`code_mdi.py` sekarang: `QMdiArea` berisi 2 sub window, **isinya langsung `QTableView`** (tanpa form, tanpa tombol, tanpa `QDataWidgetMapper`).
+
+```python
+self.mdi = QMdiArea()                                   # w14: wadah sub window
+
+self.model_transaksi = QSqlTableModel(self, self.db)    # w12
+self.model_transaksi.setTable("transaksi")              # query 1: SELECT * FROM transaksi
+self.model_transaksi.select()
+self.table_transaksi = QTableView()                     # w12: widget tabel
+self.table_transaksi.setModel(self.model_transaksi)
+self.table_transaksi.setWindowTitle("Transaksi")        # judul sub window
+self.mdi.addSubWindow(self.table_transaksi)             # w14: tabel jadi sub window
+
+# sama untuk barang: query 2: SELECT * FROM barang
+
+self.setCentralWidget(self.mdi)
+```
+
+| Sub window | Query | Jumlah baris (DB baru dari `code.py`) |
+|---|---|---|
+| Transaksi | `SELECT * FROM transaksi` | 8 |
+| Barang | `SELECT * FROM barang` | 10 |
+
+Import yang tersisa: `QApplication`, `QMainWindow`, `QMdiArea`, `QTableView` (+ `QSqlDatabase`, `QSqlTableModel`).
+
+Catatan: cell di `QTableView` bisa di-double-click lalu diedit, dan perubahannya tersimpan ke database (default `QSqlTableModel` = OnRowChange). Saat demo, jangan edit cell kalau tidak mau datanya berubah.
+
+---
+
+## 27. `self.setCentralWidget(self.mdi)` buat apa? Buat menggabungkan tab utamanya kan?
+
+**Bukan.** Di `code_mdi.py` sekarang **sudah tidak ada tab** (`QTabWidget` sudah dihapus). Baris ini tugasnya: menjadikan `self.mdi` (`QMdiArea`) **isi utama jendela** (`QMainWindow`).
+
+`QMainWindow` punya 1 area tengah ("central widget"). Area itu harus diisi 1 widget, dan widget itu otomatis memenuhi jendela:
+```
+┌─ Sistem Toko Kelontong (QMainWindow) ─────┐
+│ ┌─ central widget = self.mdi (QMdiArea) ─┐│
+│ │ ┌─ Transaksi ─┐   ┌─ Barang ─┐         ││
+│ │ │ QTableView  │   │QTableView│         ││
+│ │ └─────────────┘   └──────────┘         ││
+│ └────────────────────────────────────────┘│
+└───────────────────────────────────────────┘
+```
+
+Yang "menggabungkan" 2 tabel itu justru `QMdiArea` lewat `self.mdi.addSubWindow(...)`. `setCentralWidget` cuma menaruh `QMdiArea` itu ke dalam jendela.
+
+**Kalau baris ini dihapus:** `QMdiArea` beserta kedua tabelnya tidak ditempel ke jendela, jadi yang tampil **jendela kosong**.
+
+(Di `code.py` yang lama, isinya `self.setCentralWidget(self.tabs)`, yaitu QTabWidget yang jadi isi utama. Konsepnya sama, cuma widgetnya beda.)
+
+---
+
+## 28. Kenapa `connection` (sqlite3) di-`close()`?
+
+```python
+connection = sqlite3.connect(DB_PATH)   # koneksi 1: sqlite3
+if db_is_new:
+    setup_database(connection)          # CREATE TABLE + INSERT, lalu db.commit()
+tampilkan(connection)                   # print isi tabel ke terminal
+connection.close()                      # <- tutup koneksi 1
+
+app = QApplication(sys.argv)
+window = MainWindow()                   # di dalamnya: koneksi 2, QSqlDatabase("QSQLITE")
+```
+
+Ada **2 koneksi** ke file yang sama (`toko.db`):
+1. `sqlite3`: cuma untuk setup awal + print ke terminal.
+2. `QSqlDatabase`: untuk menampilkan tabel di GUI.
+
+Koneksi 1 di-close karena **tugasnya sudah selesai** sebelum GUI jalan:
+- **Tidak dipakai lagi.** Setelah `tampilkan()`, semua pekerjaan `sqlite3` selesai. Kalau tidak ditutup, koneksi itu tetap terbuka sia-sia sampai aplikasi ditutup.
+- **Supaya tidak bentrok dengan koneksi GUI.** SQLite mengunci file saat ada yang menulis. Kalau koneksi `sqlite3` masih terbuka dengan perubahan yang belum selesai, koneksi Qt bisa kena error `database is locked` saat menyimpan.
+- **Kebiasaan yang benar:** buka koneksi, pakai, lalu tutup.
+
+Data **tidak hilang** saat di-close, karena sudah disimpan permanen lewat `db.commit()` di akhir `setup_database()`.
+
+Kalau baris `connection.close()` dihapus, aplikasi tetap jalan (karena sudah commit), tapi koneksinya dibiarkan terbuka tanpa guna.
+
+---
+
+## 29. Ada referensi di dokumentasi/materi untuk `connection.close()`?
+
+**Ada.**
+
+**1. Materi kuliah w10 (Praktek DB 1):**
+
+`w10/week09a.py`:
+```python
+import sqlite3  # Library bawaan python
+
+connection = sqlite3.connect("test.sqlite")  # connect ke file sqlite
+cursor = connection.cursor()  # koneksi
+cursor.execute("""SELECT DATE('NOW')""")  # query
+print(cursor.fetchall())
+connection.commit()  # jika non select harus ada commit ...
+connection.close()  # harus di close
+```
+
+`w10/week09b.py` (paling mirip dengan `setup_database` kita):
+```python
+cursor.execute("""CREATE TABLE product (...)""")
+cursor.execute("INSERT INTO product (name, price) VALUES ('Printer' , 1000)")
+connection.commit()  # commit setelah merubah
+cursor.execute("SELECT * from product")
+print(cursor.fetchall())
+connection.close()
+```
+Polanya sama dengan `code_mdi.py`: **connect → CREATE/INSERT → commit → SELECT + print → close**.
+
+**2. Dokumentasi resmi Python (`sqlite3.Connection.close`):**
+> Close the database connection. Any pending transaction is not committed implicitly.
+
+Artinya: `close()` menutup koneksi, dan perubahan yang **belum di-commit akan hilang**. Makanya urutannya harus `commit()` dulu (ada di akhir `setup_database()`), baru `close()`.
+
+Link: https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.close
+
+---
+
+## 30. Apa itu MDI secara simple?
+
+**MDI = Multiple Document Interface** = **1 jendela utama yang di dalamnya berisi banyak jendela kecil (sub window).**
+
+Sub window itu bisa digeser, diperbesar/diperkecil, di-minimize, dan ditutup, tapi **tetap berada di dalam jendela utama** (tidak bisa keluar).
+
+```
+┌─ Jendela utama ──────────────────────────┐
+│  ┌─ Transaksi ──────┐                    │
+│  │ tabel transaksi  │  ┌─ Barang ──────┐ │
+│  │                  │  │ tabel barang  │ │
+│  └──────────────────┘  └───────────────┘ │
+└──────────────────────────────────────────┘
+```
+
+**Contoh sehari-hari:** Excel versi lama atau Photoshop, di mana beberapa file terbuka sebagai jendela kecil di dalam 1 aplikasi.
+
+**Di PyQt6:**
+```python
+self.mdi = QMdiArea()                         # wadahnya (area MDI)
+self.mdi.addSubWindow(self.table_transaksi)   # tambah sub window 1
+self.mdi.addSubWindow(self.table_barang)      # tambah sub window 2
+self.setCentralWidget(self.mdi)               # wadah jadi isi jendela utama
+```
+
+**Bedanya dengan tab (`QTabWidget`):**
+
+| | Tab | MDI |
+|---|---|---|
+| Yang kelihatan | 1 halaman sekaligus | banyak sub window **sekaligus** |
+| Pindah isi | klik judul tab | klik / geser sub window |
+
+Catatan w14: *"bisa menggunakan mdi atau tab widget"*.
+
+---
+
+## 31. Ganti tabel transaksi di code_mdi.py jadi query manual (id_barang → nama_barang)
+
+`QSqlTableModel` cuma bisa 1 tabel, jadi ganti ke **`QSqlQueryModel`** + `setQuery("...")`, sama seperti `w11/wk10b-main.py` dan `w13/tableview_querymodel_search.py` (`INNER JOIN`).
+
+Query kamu kurang **koma** setelah `trx.*`. Kolom ditulis satu-satu supaya `id_barang` tidak ikut tampil:
+
+```python
+self.model_transaksi = QSqlQueryModel(self)
+self.model_transaksi.setQuery(
+    "SELECT trx.id_transaksi, brg.nama_barang, trx.id_penjaga, "
+    "trx.tanggal, trx.qty, trx.total_harga "
+    "FROM transaksi AS trx "
+    "INNER JOIN barang AS brg ON trx.id_barang = brg.id_barang"
+)
+```
+
+Catatan: `QSqlQueryModel` **read-only** (tidak bisa edit langsung di tabel).
+
+---
+
+## 32. Beda LEFT JOIN vs INNER JOIN di tabel transaksi
+
+- **INNER JOIN** → cuma tampil transaksi yang `id_barang`-nya **ada** di tabel `barang`.
+- **LEFT JOIN** → **semua** transaksi tetap tampil; kalau barangnya tidak ketemu (misal sudah dihapus), `nama_barang` jadi **NULL / kosong**.
+
+Contoh: transaksi id_barang = 99, tapi barang 99 sudah dihapus → INNER JOIN: baris hilang. LEFT JOIN: baris tetap ada, nama_barang kosong.
+
+Kalau data rapi (semua id_barang valid), hasil keduanya **sama**.
+
+---
+
+## 33. Alasan pakai INNER JOIN (bukan LEFT JOIN)
+
+1. **Setiap transaksi pasti punya barang.** Tidak mungkin ada transaksi tanpa barang, jadi tidak ada data yang "hilang" pakai INNER JOIN.
+2. **Yang ditampilkan cuma data yang lengkap.** Kalau ada transaksi yang barangnya tidak ada (data rusak), lebih baik tidak tampil daripada muncul dengan nama barang kosong.
+3. **Sesuai materi kuliah:** `w13/tableview_querymodel_search.py` juga pakai `INNER JOIN`.
+
+Kalimat simpel buat jawab: *"Karena setiap transaksi pasti punya barang, jadi cukup INNER JOIN. LEFT JOIN baru perlu kalau mau tetap menampilkan transaksi yang barangnya sudah tidak ada."*
+
+---
+
+## 34. Kalau dosen tetap ngotot soal LEFT JOIN, jawaban paling oke
+
+**Kartu as: FOREIGN KEY.** Di tabel `transaksi` ada `FOREIGN KEY (id_barang) REFERENCES barang(id_barang)` (lihat `dabtase.txt`). Jadi secara desain database, transaksi **wajib** menunjuk ke barang yang ada → hasil INNER JOIN dan LEFT JOIN **pasti sama**.
+
+Jawaban:
+> "Di tabel transaksi, id_barang sudah saya buat FOREIGN KEY ke tabel barang, jadi tidak mungkin ada transaksi yang barangnya tidak ada. Karena itu hasil INNER JOIN dan LEFT JOIN sama, dan saya pilih INNER JOIN karena memang hanya data transaksi yang lengkap yang ingin ditampilkan."
+
+Kalau masih ngotot → **akui poinnya + tunjukkan fleksibel**:
+> "Betul Pak/Bu, LEFT JOIN lebih aman kalau misalnya data barang terhapus, supaya transaksinya tidak hilang dari laporan. Kalau mau, cukup ganti `INNER JOIN` jadi `LEFT JOIN`, kodenya yang lain tidak berubah."
+
+Catatan: di SQLite foreign key baru benar-benar dicek kalau `PRAGMA foreign_keys = ON`. Jangan bahas ini kecuali ditanya.
+
+---
+
+## 35. Tampilan per record untuk tabel barang (code_mdi.py)
+
+Pola diambil dari `w13/widget_mapper_controls.py` (`QDataWidgetMapper`). MDI cuma 2 subwindow: **"Transaksi"** (table view) dan **"Barang (Per Record)"**. Table view barang dihapus; `model_barang` tetap ada karena dipakai mapper.
+
+```python
+self.mapper = QDataWidgetMapper()
+self.mapper.setModel(self.model_barang)      # QSqlTableModel tabel barang
+self.mapper.addMapping(self.id_barang, 0)    # QLineEdit (disabled, PK)
+self.mapper.addMapping(self.nama_barang, 1)  # QLineEdit
+self.mapper.addMapping(self.harga, 2)        # QLineEdit
+self.mapper.addMapping(self.satuan, 3)       # QLineEdit
+self.mapper.addMapping(self.stok, 4)         # QLineEdit
+self.mapper.toFirst()
+```
+- Angka di `addMapping` = nomor kolom tabel `barang` (0 id_barang, 1 nama_barang, 2 harga, 3 satuan, 4 stok).
+- Tidak ada tombol maupun fungsi CRUD (lihat #38). Form hanya menampilkan record lewat `mapper.toFirst()`.
+- Tidak pakai `lambda` (tidak diajarkan di w1–w14).
+
+---
+
+## 36. `setRange` di code_mdi.py untuk apa? Bukannya belum dipelajari?
+
+Sudah ada di materi:
+- **w3** (`week03f.py`, `week03g.py`): `widget.setMinimum(-10)`, `widget.setMaximum(3)`, dengan komentar `# widget.setRange(-10,3)`. `setRange(min, max)` = `setMinimum` + `setMaximum` sekaligus.
+- **w13** (`widget_mapper_controls.py`): `self.track_id.setRange(0, 2147483647)`. Pola ini yang dicontoh.
+
+**Kenapa wajib:** batas bawaan `QSpinBox` cuma **0–99**. Tanpa `setRange`, harga Indomie 3500 tampil **99** dan stok 200 juga jadi **99**. Kalau lalu diklik Save Changes, angka 99 itu yang tersimpan ke database.
+
+`2147483647` = batas maksimal integer 32-bit, nilai terbesar yang bisa ditampung `QSpinBox` (sama seperti di w13).
+
+Kalau mau gaya w3: `self.harga.setMinimum(0)` + `self.harga.setMaximum(2147483647)`, hasilnya sama.
+
+---
+
+## 37. `setRange` dan `setPrefix` nggak terlalu kepake, hapus aja
+
+Sudah dihapus. Tapi `setRange` **tidak bisa dihapus sendirian** selama masih pakai `QSpinBox`, karena batas bawaannya 0–99 (lihat #36). Jadi semua `QSpinBox` di form per record diganti jadi `QLineEdit`:
+
+```python
+self.id_barang = QLineEdit()
+self.id_barang.setDisabled(True)
+self.nama_barang = QLineEdit()
+self.harga = QLineEdit()
+self.satuan = QLineEdit()
+self.stok = QLineEdit()
+```
+- Polanya dari **w11** (`wk10b-main.py`): id, name, price ditampilkan di `lineEdit` biasa.
+- `QLineEdit` tidak punya batas angka, jadi 3500, 70000, dll. tampil utuh.
+- Sudah dites: edit stok jadi 199 lalu Save Changes, di database tersimpan `199` bertipe integer (SQLite otomatis ubah teks angka jadi INTEGER karena kolomnya `INTEGER`).
+- Import `QSpinBox` ikut dihapus.
+
+---
+
+## 38. Tidak ada tombol apapun maupun fungsi untuk CRUD
+
+Tombol **Previous, Next, Save Changes** di form "Barang (Per Record)" dihapus semua. Form sekarang langsung pakai `QFormLayout`:
+
+```python
+self.mapper.toFirst()
+
+self.record_barang = QWidget()
+self.record_barang.setLayout(form)
+```
+- `QHBoxLayout`, `QVBoxLayout`, `QPushButton` tidak dipakai lagi, jadi import-nya ikut dihapus.
+- Akibatnya form cuma menampilkan **record pertama** (Indomie), tidak bisa pindah record dan tidak bisa simpan.
+- Catatan: notulensi w14 menyebut syarat "tampilan per record **tombol navigasi**". Kalau dosen minta navigasi, tinggal tambah lagi tombol Previous/Next yang di-connect ke `self.mapper.toPrevious` / `self.mapper.toNext` (pola w13).
+
+---
+
+## 39. Apa kegunaan QDataWidgetMapper?
+
+`QDataWidgetMapper` (materi **w13**, `widget_mapper_controls.py`) = penghubung antara **model** (data dari database) dan **widget biasa** (`QLineEdit`, `QSpinBox`, dll.), supaya data bisa ditampilkan **satu record (satu baris) per tampilan** dalam bentuk form, bukan tabel.
+
+Bedanya dengan `QTableView`:
+
+| | `QTableView` | `QDataWidgetMapper` |
+|---|---|---|
+| Tampilan | banyak baris sekaligus (tabel) | 1 baris saja, tiap kolom di widget sendiri (form) |
+| Di code_mdi.py | subwindow "Transaksi" | subwindow "Barang (Per Record)" |
+
+Cara pakainya di `code_mdi.py`:
+```python
+self.mapper = QDataWidgetMapper()
+self.mapper.setModel(self.model_barang)      # 1. ambil data dari model (QSqlTableModel barang)
+self.mapper.addMapping(self.id_barang, 0)    # 2. kolom 0 (id_barang)   -> QLineEdit id_barang
+self.mapper.addMapping(self.nama_barang, 1)  #    kolom 1 (nama_barang) -> QLineEdit nama_barang
+self.mapper.addMapping(self.harga, 2)        #    kolom 2 (harga)       -> QLineEdit harga
+self.mapper.addMapping(self.satuan, 3)       #    kolom 3 (satuan)      -> QLineEdit satuan
+self.mapper.addMapping(self.stok, 4)         #    kolom 4 (stok)        -> QLineEdit stok
+self.mapper.toFirst()                        # 3. tampilkan record pertama
+```
+
+**Kenapa pakai ini, bukan isi manual?** Di **w11** (`wk10b-main.py`) record diisi manual:
+```python
+self.record = self.model.record(MainWindow.recno)
+self.lineEdit.setText(str(self.record.value("id")))
+```
+Harus `setText` tiap widget setiap pindah record, dan simpan perubahan juga manual. Dengan `QDataWidgetMapper` cukup `addMapping` sekali, sisanya otomatis.
+
+Method lain yang ada di materi w13 (sekarang tidak dipakai karena tombol dihapus, lihat #38):
+- `toNext()` / `toPrevious()`: pindah ke record berikut / sebelumnya.
+- `submit()`: simpan isi form kembali ke model/database.
+
+---
+
+## 40. QFormLayout buat apa?
+
+`QFormLayout` (materi **w13**, `widget_mapper_controls.py`) = layout khusus untuk **form**: tiap baris berisi **label di kiri** dan **widget input di kanan**, otomatis rapi sejajar.
+
+Di `code_mdi.py`:
+```python
+form = QFormLayout()
+form.addRow(QLabel("ID Barang"), self.id_barang)      # baris 1: label | QLineEdit
+form.addRow(QLabel("Nama Barang"), self.nama_barang)  # baris 2
+form.addRow(QLabel("Harga"), self.harga)              # baris 3
+form.addRow(QLabel("Satuan"), self.satuan)            # baris 4
+form.addRow(QLabel("Stok"), self.stok)                # baris 5
+
+self.record_barang = QWidget()
+self.record_barang.setLayout(form)                    # form jadi isi subwindow "Barang (Per Record)"
+```
+
+Hasilnya:
+```
+ID Barang    [ 1         ]
+Nama Barang  [ Indomie   ]
+Harga        [ 3500      ]
+Satuan       [ bungkus   ]
+Stok         [ 200       ]
+```
+
+**Kenapa bukan QVBoxLayout / QHBoxLayout?** Kalau pakai `QVBoxLayout`, tiap baris label + input harus dibungkus `QHBoxLayout` sendiri, dan kotak input belum tentu sejajar. `QFormLayout` cukup satu `addRow(label, widget)` per baris, kolom label dan kolom input otomatis lurus.
+
+Cocok dipakai bersama `QDataWidgetMapper` (#39): mapper yang mengisi datanya, `QFormLayout` yang mengatur tampilannya.
+
+---
+
+## 41. Foreign key di tabel transaksi itu CASCADE atau RESTRICT?
+
+**Dua-duanya bukan.** Di `setup_database`:
+```sql
+FOREIGN KEY (id_barang) REFERENCES barang(id_barang),
+FOREIGN KEY (id_penjaga) REFERENCES penjaga(id_penjaga)
+```
+Tidak ada `ON DELETE ...` / `ON UPDATE ...`, jadi SQLite pakai default **NO ACTION**. Perilakunya mirip RESTRICT: barang yang masih dipakai di transaksi **tidak boleh dihapus** (bedanya, NO ACTION dicek di akhir statement, RESTRICT langsung).
+
+**Tapi:** di SQLite, foreign key baru dicek kalau `PRAGMA foreign_keys = ON` (ada di materi **w13**, `widget_mapper.py`). Di `code_mdi.py` PRAGMA ini **tidak dipasang**, jadi FK sekarang **tidak dicek sama sekali**.
+
+Sudah dites di salinan `toko.db`, hapus barang id 1 (Indomie, dipakai transaksi):
+- Tanpa PRAGMA: hapus **berhasil**, transaksinya tetap ada tapi barangnya hilang (data "yatim").
+- Dengan `PRAGMA foreign_keys = ON`: **ditolak**, `FOREIGN KEY constraint failed`.
+
+Kalau ditanya dosen, jawaban singkat:
+> "Default-nya NO ACTION, mirip RESTRICT: barang yang sudah ada di transaksi tidak bisa dihapus, asalkan `PRAGMA foreign_keys = ON`. Kalau mau CASCADE, tambahkan `ON DELETE CASCADE` di belakang `REFERENCES barang(id_barang)`, tapi itu berbahaya karena hapus 1 barang akan ikut menghapus semua transaksinya."
+
+---
+
+## 42. Berarti default-nya CASCADE?
+
+**Bukan.** Default di SQLite (dan SQL standar) adalah **NO ACTION**, bukan CASCADE. CASCADE **harus ditulis sendiri** (`ON DELETE CASCADE`).
+
+| Aturan | Hapus barang yang masih dipakai transaksi | Perlu ditulis? |
+|---|---|---|
+| NO ACTION (default) | **ditolak** | tidak, otomatis |
+| RESTRICT | **ditolak** | ya, `ON DELETE RESTRICT` |
+| CASCADE | barang terhapus **+ semua transaksinya ikut terhapus** | ya, `ON DELETE CASCADE` |
+
+Yang bikin bingung: di `code_mdi.py` hapus barang memang **berhasil**. Tapi itu **bukan CASCADE**. Itu karena `PRAGMA foreign_keys = ON` tidak dipasang, jadi FK diabaikan. Buktinya (tes #41): setelah barang id 1 dihapus, transaksinya **masih ada**. Kalau CASCADE, transaksinya ikut **hilang**.
+
+Jadi:
+- Tanpa PRAGMA → FK tidak dicek sama sekali (bukan cascade, bukan restrict).
+- Dengan PRAGMA → NO ACTION (mirip restrict, hapus ditolak).
+
+---
+
+## 43. Berarti bisa ngehapus salah satu tabel yang di-FK?
+
+**Iya, selama `PRAGMA foreign_keys = ON` tidak dipasang** (kondisi `code_mdi.py` sekarang). Dites di salinan `toko.db`:
+
+| Perintah | Tanpa PRAGMA (sekarang) | Dengan `PRAGMA foreign_keys = ON` |
+|---|---|---|
+| `DELETE FROM barang WHERE id_barang=1` | berhasil | **ditolak** |
+| `DELETE FROM penjaga WHERE id_penjaga=1` | berhasil | **ditolak** |
+| `DROP TABLE barang` (hapus seluruh tabel) | berhasil | **ditolak** |
+
+Pesan ditolaknya: `FOREIGN KEY constraint failed`.
+
+Akibat kalau berhasil: tabel `transaksi` masih menyimpan `id_barang` / `id_penjaga` yang barang/penjaganya sudah tidak ada. Query JOIN di subwindow "Transaksi" (`INNER JOIN barang`) jadi **tidak menampilkan** transaksi tersebut.
+
+Kalau mau FK benar-benar dicek, tambahkan `PRAGMA foreign_keys = ON` (pola **w13** `widget_mapper.py`). Catatan: PRAGMA ini harus dijalankan **setiap kali buka koneksi**, tidak tersimpan di file database.
+
+---

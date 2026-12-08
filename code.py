@@ -149,8 +149,8 @@ class MainWindow(QMainWindow):
         self.show()
 
     def filter_transaksi(self):
-        tanggal = self.filter_tanggal.text().replace("'", "''")
-        id_barang = self.filter_id_barang.text().replace("'", "''")
+        tanggal = self.filter_tanggal.text()
+        id_barang = self.filter_id_barang.text()
         self.model_transaksi.setFilter(
             f"tanggal LIKE '%{tanggal}%' AND id_barang LIKE '%{id_barang}%'"
         )
