@@ -1193,3 +1193,148 @@ Akibat kalau berhasil: tabel `transaksi` masih menyimpan `id_barang` / `id_penja
 Kalau mau FK benar-benar dicek, tambahkan `PRAGMA foreign_keys = ON` (pola **w13** `widget_mapper.py`). Catatan: PRAGMA ini harus dijalankan **setiap kali buka koneksi**, tidak tersimpan di file database.
 
 ---
+
+## 44. Baca semua dokumen perkuliahan (../../)
+
+Oke, sudah dibaca semua: kode + notulensi w1–w14, slide/modul PDF (w1–w7, w10–w13), kontrak kuliah, soal UTS, dan soal UAS.
+
+---
+
+## 45. Cek code.py: syntax-nya sudah sesuai dokumentasi kuliah?
+
+**Sebagian besar sudah, tapi ada beberapa yang tidak ada di materi w1–w14** (dicek dengan grep ke semua kode + PDF).
+
+### Sudah sesuai materi
+| Di code.py | Sumber materi |
+|---|---|
+| `sqlite3.connect` / `cursor` / `execute` / `commit` / `close`, `print(fetchall())` | w10 `week09a.py`, `week09b.py` |
+| `QSqlDatabase.addDatabase("QSQLITE")`, `setDatabaseName`, `open` | w10 `wk09d-Main.py`, w11 |
+| `QSqlTableModel` + `setTable` + `setEditStrategy(OnManualSubmit)` + `select` | w10/w11 `wk10a-main.py` |
+| `submitAll`, `revertAll`, `lastError().text()` | w11 `wk10a-main.py`, w13 `widget_mapper.py` |
+| `QSqlQueryModel` + `setQuery` + JOIN | w11 `wk10b-main.py`, w13 `tableview_querymodel_search.py` |
+| `QDataWidgetMapper` + `addMapping` + `toFirst/toPrevious/toNext` + `QFormLayout` | w13 `widget_mapper_controls.py` |
+| `QMdiArea` + `addSubWindow` | w14 `wk13mdi_main.py` |
+| `QLineEdit`, `setPlaceholderText`, `textChanged`, `QCheckBox`, `setEnabled/setDisabled` | w3, w4, w13 |
+| `QHBoxLayout`/`QVBoxLayout` + `QWidget().setLayout` | w5 |
+| `re.sub(...)` untuk buang karakter | w12 `tableview_tablemodel_filter.py` |
+| `try/except ValueError` validasi angka | w4 `modifySegitiga.py`, w7 `segitiga.py` |
+| f-string | w7 `segitiga.py`, w13 `widget_mapper.py` |
+
+### TIDAK ada di materi
+| Di code.py | Baris | Alternatif dari materi |
+|---|---|---|
+| `QDate`, `QDateEdit` (kalender filter) | 6, 13, 140–143 | `QLineEdit` biasa (w12/w13) |
+| `QRegularExpression`, `QRegularExpressionValidator` | 6–7, 148–150 | cukup `re.sub` (w12), sudah ada di `filter_transaksi` |
+| `QMessageBox` | 20, 301–340 | tampilkan pesan di `QLabel` (pola w4/w7 "Input tidak valid") atau `statusBar` (w6) |
+| signal `.toggled` | 151–152 | `stateChanged` (w3 `week03b.py`) |
+| `mapper.setSubmitPolicy(...)` | 196 | tidak dipakai di materi |
+| `mapper.toLast`, `mapper.currentIndex`, `mapper.setCurrentIndex`, `mapper.revert` | 213, 272, 279, 331, 347–350 | materi cuma `toFirst/toPrevious/toNext/submit` |
+| `lambda` | 210–213 | connect langsung ke method (`clicked.connect(self.mapper.toNext)`, w13) |
+| `record.setGenerated`, `insertRecord`, `setRecord`, `model.record()` kosong | 321–337 | `model.insertRow(...)` + `submitAll()` (w11), atau `mapper.submit` (w13) |
+| `.clear()`, `.setFocus()`, `.strip()`, `" AND ".join(...)` | 285–289, 298–299, 265 | Python/Qt dasar, tidak muncul di materi |
+| filter `setQuery(f"... where ...")` (string disambung) | 266 | w13 pakai `QSqlQuery.prepare` + `bindValue` (lebih aman) |
+
+### Catatan kecil
+- `tampilkan()` baris 106: header menyebut kolom `No Nota`, padahal tabel `transaksi` tidak punya kolom itu.
+- Baris 328: ada spasi berlebih di akhir baris (`target = None  `).
+
+Syarat UAS (2+ tabel, 5+ record, SQL, PK–FK, 1 file, Table View 2 filter, per-record + navigasi + edit/tambah) **sudah terpenuhi semua**.
+
+---
+
+## 46. Yang paling "sus" (kelihatan bukan dari materi) yang mana?
+
+Setuju: **QDateEdit/kalender aman** (memang dibutuhkan untuk tanggal). **lambda sus.** Selain itu, urut dari paling sus:
+
+**Sus banget**
+1. `record.setGenerated` / `model_barang.record()` / `insertRecord` / `setRecord` (baris 321–337): API yang jarang dipakai, tidak ada di materi. Materi w11 cuma `insertRow` + `submitAll`.
+2. `mapper.setSubmitPolicy(ManualSubmit)` + `mapper.revert()` + `mapper.setCurrentIndex(...)` (196, 279, 294, 349–350): materi w13 cuma `toFirst/toPrevious/toNext/submit`.
+3. `QRegularExpressionValidator` + `re.sub` sekaligus (148–150, 255): proteksi dobel + komentar "cadangan kalau ada teks yang lolos (misalnya hasil paste)" kelihatan kayak hasil AI. Cukup `re.sub` saja (persis w12).
+4. `lambda` (210–213).
+
+**Agak sus**
+5. `REPLACE(brg.nama_barang, ' ', '')` di SQL (258): trik pencarian tanpa spasi, tidak ada di materi.
+6. `kondisi = [...]`, `kondisi.insert(0, ...)`, `" AND ".join(kondisi)` (258–265): bangun query pakai list. Materi w13 langsung satu query dengan `AND`.
+7. `cek_tanggal.toggled.connect(self.filter_tanggal.setEnabled)` (151): connect signal langsung ke setter widget lain; materi pakai `stateChanged` ke method sendiri (w3).
+8. Flag `mode_tambah` + `perbarui_label` + label "Record x dari y": logikanya lumayan rumit dibanding materi.
+9. Komentar panjang yang menjelaskan alasan (147, 253–257, 260): gaya komentar materi pendek-pendek.
+
+**Aman / wajar**
+- `QDate`, `QDateEdit` (kalender), `toLast` (pasangan alami `toFirst`; w11 juga punya tombol Last).
+- `QMessageBox`: umum, dan kontrak kuliah memang menyebut "konfirmasi" dan "penanganan error".
+- `.strip()`, `.clear()`, `.setFocus()`: Python/Qt dasar.
+
+---
+
+## 47. Ganti bagian yang sus di code.py
+
+Sudah diganti di `code.py` (40 baris ditambah, 121 dihapus):
+
+| Sebelum (sus) | Sesudah (pola materi) |
+|---|---|
+| `QRegularExpressionValidator` + `re.sub` + `REPLACE(...)` + list `kondisi` + `" AND ".join` + `setQuery(f"...")` | `QSqlQuery.prepare` + `'%' \|\| :nama_barang \|\| '%'` + `bindValue` + `exec` + `setQuery(self.query)` (w13 `tableview_querymodel_search.py`). Tanggal tidak dicentang: isi `""` sehingga cocok dengan semua tanggal. Aman dari tanda petik, dan spasi tetap bisa dipakai ("minyak goreng"). |
+| `cek_tanggal.toggled.connect(filter_tanggal.setEnabled)` | `stateChanged.connect(self.ubah_cek_tanggal)` (w3) |
+| `lambda: self.pindah(self.mapper.toNext)` dll. | `clicked.connect(self.mapper.toNext)` langsung (w13) |
+| `mode_tambah`, `perbarui_label`, label "Record x dari y", `pindah`, `ambil_input` | dihapus |
+| `record.setGenerated` / `insertRecord` / `setRecord` | Tambah: `model.insertRow(rowCount())` + `mapper.toLast()` (w11). Simpan: `mapper.submit()` + `model.submitAll()` (w13 + w11). Batal: `model.revertAll()` (w11). |
+| `mapper.setSubmitPolicy`, `mapper.revert()` | dihapus |
+| Header `No Nota` di `tampilkan()` | dihapus (kolomnya memang tidak ada) |
+
+**Yang masih dipakai walaupun tidak ada di materi:**
+- `QDateEdit` (kalender): disengaja.
+- `QMessageBox`: untuk pesan validasi/error.
+- `mapper.currentIndex()` + `mapper.setCurrentIndex(baris)` di `simpan_record`: kalau tidak dipakai, form jadi **kosong** setelah Simpan, karena `submitAll()` me-reload model dan mapper kehilangan posisi.
+
+**Perubahan tampilan:** field **ID Barang dihapus dari form per-record**. Kalau tetap dipetakan ke mapper, ID lama ikut tersimpan saat Tambah (`UNIQUE constraint failed`). Kalau dikosongkan, muncul `datatype mismatch`. Itulah alasan kode lama memakai `setGenerated`. ID tetap dibuat otomatis oleh database.
+
+**Sudah dites** (di salinan `toko.db`): filter nama, filter tanggal, gabungan keduanya, input dengan tanda petik, edit, tambah (ID otomatis 11), validasi kosong/bukan angka, batal tambah, batal edit, dan buat database baru dari nol.
+
+---
+
+## 48. Kenapa bagian `self.query.prepare(...)` tidak pakai `select()`?
+
+**Karena `select()` hanya ada di `QSqlTableModel`, sedangkan tabel Transaksi pakai `QSqlQueryModel`.**
+
+- `QSqlTableModel` + `setTable` + `select()` (w10–w12) cuma bisa **satu tabel**, tanpa JOIN. Kalau dipakai untuk `transaksi`, yang tampil hanya `id_barang` (angka), bukan nama barangnya. Filter nama barang juga jadi tidak bisa, karena kolom `nama_barang` ada di tabel `barang`.
+- Tabel Transaksi butuh **JOIN** ke `barang` supaya nama barang tampil. Untuk JOIN materi pakai `QSqlQueryModel`. Model ini **tidak punya `select()`**; datanya dimuat lewat `setQuery(...)`.
+
+Di kode ini, query-nya **memang dijalankan**, hanya tidak di baris `prepare`:
+
+| Langkah | Baris | Fungsi |
+|---|---|---|
+| `self.query.prepare(...)` | `__init__` | menyimpan SQL dengan "lubang" `:nama_barang` dan `:tanggal` (belum jalan) |
+| `self.filter_transaksi()` | akhir blok itu | memanggil fungsi filter pertama kali, supaya tabel langsung terisi |
+| `bindValue(...)` | `filter_transaksi` | mengisi lubang dengan teks filter |
+| `self.query.exec()` | `filter_transaksi` | **di sini query-nya jalan** |
+| `self.model_transaksi.setQuery(self.query)` | `filter_transaksi` | hasil query dimasukkan ke tabel (pengganti `select()`) |
+
+Polanya persis w13 `tableview_querymodel_search.py`: `prepare` di `__init__`, lalu `self.update_query()` dipanggil sekali, dan di dalamnya `bindValue` + `exec` + `setQuery`.
+
+Saat pertama kali jalan kedua filter masih kosong, jadi `like '%' || '' || '%'` = `like '%%'`, yang cocok dengan semua baris. Hasilnya semua transaksi tampil.
+
+**Kenapa tidak `setQuery("... like '" + teks + "%'")` biasa (gaya w11)?** Karena teks disambung langsung ke SQL. Kalau user mengetik tanda petik `'`, query-nya rusak (slide w12 menyebut ini SQL injection). Dengan `bindValue`, teks dikirim terpisah dari SQL, jadi aman tanpa perlu `re.sub`.
+
+---
+
+## 49. Validasi `if not self.model_barang.submitAll(): QMessageBox.critical(...)` ada di dokumentasi?
+
+**Sebagian.** Hasil grep ke semua kode + PDF materi:
+
+| Bagian | Ada di materi? |
+|---|---|
+| Pola `if not ...:` + `lastError().text()` | **Ada**, w13 `widget_mapper.py` baris 55–56: `if not db.open(): raise RuntimeError(f"Gagal membuka database: {db.lastError().text()}")`. Tapi dipakai untuk `db.open()`, bukan `submitAll()`. |
+| Cek hasil `submitAll()` | **Tidak ada.** w11 `wk10a-main.py` cuma memanggil `self.model.submitAll()` tanpa dicek. |
+| `QMessageBox.critical` | **Tidak ada** di kode materi. Kontrak kuliah cuma menyebut topik "Penanganan error" tanpa contoh kode. |
+| `mapper.setCurrentIndex(baris)` | **Tidak ada** (lihat no. 47: dipakai supaya form tidak kosong setelah Simpan). |
+
+Jadi intinya: gaya `if not ... lastError().text()` diambil dari w13, tapi penerapannya ke `submitAll()` + `QMessageBox` adalah tambahan.
+
+**Kalau mau 100% seperti w11**, cukup:
+```python
+self.mapper.submit()
+self.model_barang.submitAll()
+self.mapper.setCurrentIndex(baris)
+```
+Risikonya, kalau simpan gagal, data tidak tersimpan tanpa ada pesan apa pun. Tapi validasi input sebelumnya (wajib isi, harga/stok angka) sudah mencegah hampir semua penyebab gagal.
+
+---
