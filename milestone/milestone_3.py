@@ -1,11 +1,9 @@
 import os
-import re
 import sqlite3
 import sys
 
-from PyQt6.QtCore import QDate, QRegularExpression
-from PyQt6.QtGui import QRegularExpressionValidator
-from PyQt6.QtSql import QSqlDatabase, QSqlQueryModel, QSqlTableModel
+from PyQt6.QtCore import QDate
+from PyQt6.QtSql import QSqlDatabase, QSqlQuery, QSqlQueryModel, QSqlTableModel
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -102,9 +100,7 @@ def tampilkan(db):
 
     query.execute("SELECT * FROM transaksi")
     print("\n=== DATA TRANSAKSI ===")
-    print(
-        "ID Transaksi | ID Barang | ID Penjaga | No Nota | Tanggal | Qty | Total Harga"
-    )
+    print("ID Transaksi | ID Barang | ID Penjaga | Tanggal | Qty | Total Harga")
     print(query.fetchall())
 
 
@@ -121,21 +117,10 @@ class MainWindow(QMainWindow):
         self.mdi = QMdiArea()
 
         self.model_transaksi = QSqlQueryModel(self)
-        # self.model_transaksi.setQuery(
-        #     "select brg.nama_barang, trx.* from transaksi as trx join barang as brg on trx.id_barang = brg.id_barang"
-        # )
-        self.query_dasar = (
-            "select trx.id_transaksi, brg.nama_barang, trx.id_penjaga, trx.tanggal, trx.qty, trx.total_harga "
-            "from transaksi as trx join barang as brg on trx.id_barang = brg.id_barang"
-        )
-        self.model_transaksi.setQuery(self.query_dasar)
-
         self.table_transaksi = QTableView()
         self.table_transaksi.setModel(self.model_transaksi)
 
         # FILTER
-        # filter tanggal pakai kalender (QDateEdit dengan popup kalender);
-        # checkbox dipakai untuk menyalakan / mematikan filter tanggal
         self.cek_tanggal = QCheckBox("Filter tanggal")
         self.filter_tanggal = QDateEdit()
         self.filter_tanggal.setCalendarPopup(True)
@@ -144,12 +129,7 @@ class MainWindow(QMainWindow):
         self.filter_tanggal.setEnabled(False)
         self.filter_nama_barang = QLineEdit()
         self.filter_nama_barang.setPlaceholderText("Filter nama barang (Indomie)")
-        # hanya huruf, angka, dan "-" yang bisa diketik; spasi dan tanda petik ditolak
-        self.filter_nama_barang.setValidator(
-            QRegularExpressionValidator(QRegularExpression(r"[A-Za-z0-9-]*"))
-        )
-        self.cek_tanggal.toggled.connect(self.filter_tanggal.setEnabled)
-        self.cek_tanggal.toggled.connect(self.filter_transaksi)
+        self.cek_tanggal.stateChanged.connect(self.ubah_cek_tanggal)
         self.filter_tanggal.dateChanged.connect(self.filter_transaksi)
         self.filter_nama_barang.textChanged.connect(self.filter_transaksi)
 
@@ -162,6 +142,15 @@ class MainWindow(QMainWindow):
         layout_transaksi.addLayout(atas)
         layout_transaksi.addWidget(self.table_transaksi)
 
+        self.query = QSqlQuery(db=self.db)
+        self.query.prepare(
+            "select trx.id_transaksi, brg.nama_barang, trx.id_penjaga, trx.tanggal, trx.qty, trx.total_harga "
+            "from transaksi as trx join barang as brg on trx.id_barang = brg.id_barang where "
+            "brg.nama_barang like '%' || :nama_barang || '%' and "
+            "trx.tanggal like '%' || :tanggal || '%'"
+        )
+        self.filter_transaksi()
+
         self.window_transaksi = QWidget()
         self.window_transaksi.setLayout(layout_transaksi)
         self.window_transaksi.setWindowTitle("Transaksi")
@@ -169,33 +158,24 @@ class MainWindow(QMainWindow):
 
         self.model_barang = QSqlTableModel(self, self.db)
         self.model_barang.setTable("barang")
-        self.model_barang.setEditStrategy(
-            QSqlTableModel.EditStrategy.OnManualSubmit
-        )
+        self.model_barang.setEditStrategy(QSqlTableModel.EditStrategy.OnManualSubmit)
         self.model_barang.select()
-
-        self.mode_tambah = False
 
         form = QFormLayout()
 
         # EDIT
-        self.id_barang = QLineEdit()
-        self.id_barang.setDisabled(True)
         self.nama_barang = QLineEdit()
         self.harga = QLineEdit()
         self.satuan = QLineEdit()
         self.stok = QLineEdit()
 
-        form.addRow(QLabel("ID Barang"), self.id_barang)
         form.addRow(QLabel("Nama Barang"), self.nama_barang)
         form.addRow(QLabel("Harga"), self.harga)
         form.addRow(QLabel("Satuan"), self.satuan)
         form.addRow(QLabel("Stok"), self.stok)
 
         self.mapper = QDataWidgetMapper()
-        self.mapper.setSubmitPolicy(QDataWidgetMapper.SubmitPolicy.ManualSubmit)
         self.mapper.setModel(self.model_barang)
-        self.mapper.addMapping(self.id_barang, 0)
         self.mapper.addMapping(self.nama_barang, 1)
         self.mapper.addMapping(self.harga, 2)
         self.mapper.addMapping(self.satuan, 3)
@@ -207,10 +187,10 @@ class MainWindow(QMainWindow):
         self.btn_sebelum = QPushButton("< Sebelumnya")
         self.btn_selanjutnya = QPushButton("Selanjutnya >")
         self.btn_akhir = QPushButton("Akhir >>")
-        self.btn_awal.clicked.connect(lambda: self.pindah(self.mapper.toFirst))
-        self.btn_sebelum.clicked.connect(lambda: self.pindah(self.mapper.toPrevious))
-        self.btn_selanjutnya.clicked.connect(lambda: self.pindah(self.mapper.toNext))
-        self.btn_akhir.clicked.connect(lambda: self.pindah(self.mapper.toLast))
+        self.btn_awal.clicked.connect(self.mapper.toFirst)
+        self.btn_sebelum.clicked.connect(self.mapper.toPrevious)
+        self.btn_selanjutnya.clicked.connect(self.mapper.toNext)
+        self.btn_akhir.clicked.connect(self.mapper.toLast)
 
         nav = QHBoxLayout()
         nav.addWidget(self.btn_awal)
@@ -231,15 +211,10 @@ class MainWindow(QMainWindow):
         aksi.addWidget(self.btn_simpan)
         aksi.addWidget(self.btn_batal)
 
-        self.label_posisi = QLabel()
-
         layout_record = QVBoxLayout()
-        layout_record.addWidget(self.label_posisi)
         layout_record.addLayout(form)
         layout_record.addLayout(nav)
         layout_record.addLayout(aksi)
-
-        self.perbarui_label()
 
         self.record_barang = QWidget()
         self.record_barang.setLayout(layout_record)
@@ -249,106 +224,53 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.mdi)
         self.show()
 
-    def filter_transaksi(self):
-        # cadangan kalau ada teks yang lolos (misalnya hasil paste): buang semua
-        # karakter selain huruf, angka, dan "-" (spasi dan tanda petik ikut dibuang)
-        nama_barang = re.sub(r"[^A-Za-z0-9-]", "", self.filter_nama_barang.text())
-        # spasi di nama barang di database diabaikan saat mencocokkan,
-        # jadi "minyakgoreng" tetap menemukan "Minyak Goreng 1L"
-        kondisi = [f"REPLACE(brg.nama_barang, ' ', '') LIKE '%{nama_barang}%'"]
+    def ubah_cek_tanggal(self, s):
+        self.filter_tanggal.setEnabled(self.cek_tanggal.isChecked())
+        self.filter_transaksi()
 
-        # tanggal dari kalender selalu berformat yyyy-MM-dd (aman, bukan teks bebas)
+    def filter_transaksi(self):
+        tanggal = ""
         if self.cek_tanggal.isChecked():
             tanggal = self.filter_tanggal.date().toString("yyyy-MM-dd")
-            kondisi.insert(0, f"trx.tanggal = '{tanggal}'")
 
-        filter_str = " AND ".join(kondisi)
-        self.model_transaksi.setQuery(f"{self.query_dasar} where {filter_str}")
-
-    def perbarui_label(self):
-        if self.mode_tambah:
-            self.label_posisi.setText("Record baru (belum disimpan)")
-        else:
-            posisi = self.mapper.currentIndex() + 1
-            total = self.model_barang.rowCount()
-            self.label_posisi.setText(f"Record {posisi} dari {total}")
-
-    def pindah(self, fungsi_navigasi):
-        self.mode_tambah = False
-        fungsi_navigasi()
-        self.mapper.revert()
-        self.perbarui_label()
+        self.query.bindValue(":nama_barang", self.filter_nama_barang.text())
+        self.query.bindValue(":tanggal", tanggal)
+        self.query.exec()
+        self.model_transaksi.setQuery(self.query)
 
     def tambah_record(self):
-        self.mode_tambah = True
-        self.id_barang.setText("(otomatis)")
-        self.nama_barang.clear()
-        self.harga.clear()
-        self.satuan.clear()
-        self.stok.clear()
+        self.model_barang.revertAll()
+        self.model_barang.insertRow(self.model_barang.rowCount())
+        self.mapper.toLast()
         self.nama_barang.setFocus()
-        self.perbarui_label()
 
     def batal_record(self):
-        self.mode_tambah = False
-        self.mapper.revert()
-        self.perbarui_label()
-
-    def ambil_input(self):
-        nama = self.nama_barang.text().strip()
-        satuan = self.satuan.text().strip()
-        if not nama or not satuan:
-            QMessageBox.warning(self, "Data tidak valid", "Nama barang dan satuan wajib diisi.")
-            return None
-        try:
-            harga = int(self.harga.text())
-            stok = int(self.stok.text())
-        except ValueError:
-            QMessageBox.warning(self, "Data tidak valid", "Harga dan stok harus berupa angka.")
-            return None
-        if harga < 0 or stok < 0:
-            QMessageBox.warning(self, "Data tidak valid", "Harga dan stok tidak boleh negatif.")
-            return None
-        return nama, harga, stok, satuan
+        self.model_barang.revertAll()
+        self.mapper.toFirst()
 
     def simpan_record(self):
-        data = self.ambil_input()
-        if data is None:
+        if self.nama_barang.text() == "" or self.satuan.text() == "":
+            QMessageBox.warning(
+                self, "Data tidak valid", "Nama barang dan satuan wajib diisi."
+            )
             return
-        nama, harga, stok, satuan = data
+        try:
+            int(self.harga.text())
+            int(self.stok.text())
+        except ValueError:
+            QMessageBox.warning(
+                self, "Data tidak valid", "Harga dan stok harus berupa angka."
+            )
+            return
 
-        if self.mode_tambah:
-            record = self.model_barang.record()
-            record.setGenerated("id_barang", False)
-            record.setValue("nama_barang", nama)
-            record.setValue("harga", harga)
-            record.setValue("satuan", satuan)
-            record.setValue("stok", stok)
-            self.model_barang.insertRecord(-1, record)
-            target = None  
-        else:
-            # EDIT
-            target = self.mapper.currentIndex()
-            record = self.model_barang.record(target)
-            record.setValue("nama_barang", nama)
-            record.setValue("harga", harga)
-            record.setValue("satuan", satuan)
-            record.setValue("stok", stok)
-            self.model_barang.setRecord(target, record)
-
+        baris = self.mapper.currentIndex()
+        self.mapper.submit()
         if not self.model_barang.submitAll():
-            QMessageBox.critical(self, "Gagal menyimpan", self.model_barang.lastError().text())
-            self.model_barang.revertAll()
-            return
+            QMessageBox.critical(
+                self, "Gagal menyimpan", self.model_barang.lastError().text()
+            )
+        self.mapper.setCurrentIndex(baris)
 
-        self.model_barang.select()
-        self.mode_tambah = False
-        if target is None:
-            self.mapper.toLast()
-        else:
-            self.mapper.setCurrentIndex(target)
-        self.mapper.revert()
-        self.perbarui_label()
 
 if __name__ == "__main__":
     db_is_new = not os.path.exists(DB_PATH)
