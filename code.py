@@ -1,7 +1,9 @@
 # os   : dipakai untuk os.path.exists() -> cek file database sudah ada atau belum
 # sqlite3 : modul bawaan Python untuk membuat tabel + isi data awal (sebelum GUI jalan)
 # sys  : dipakai untuk sys.argv (argumen ke QApplication) dan sys.exit() (keluar program)
+# re   : regex, dipakai untuk membuang spasi dari input (pola w12: re.sub)
 import os
+import re
 import sqlite3
 import sys
 
@@ -252,6 +254,13 @@ class MainWindow(QMainWindow):
         form.addRow(QLabel("Satuan"), self.satuan)
         form.addRow(QLabel("Stok"), self.stok)
 
+        # textEdited = hanya terpicu saat user mengetik (bukan saat mapper mengisi form)
+        # tiap ketikan dicek hapus_spasi() -> spasi langsung dibuang, tidak muncul
+        # nama_barang tidak ikut karena nama boleh pakai spasi ("Indomie Goreng")
+        self.harga.textEdited.connect(self.hapus_spasi)
+        self.satuan.textEdited.connect(self.hapus_spasi)
+        self.stok.textEdited.connect(self.hapus_spasi)
+
         # --- QDataWidgetMapper (pola w13) ---
         # menghubungkan SATU baris model ke beberapa QLineEdit sekaligus
         # addMapping(widget, nomor_kolom): kolom dihitung dari 0
@@ -312,6 +321,17 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.mdi)
         self.show()  # tampilkan jendela
 
+    # buang semua spasi dari QLineEdit yang sedang diketik
+    # sender() = widget yang mengirim signal (harga / satuan / stok)
+    # re.sub(r"\s", "", teks) = ganti semua karakter spasi (\s) dengan "" (dihapus)
+    def hapus_spasi(self, teks):
+        kotak = self.sender()
+        bersih = re.sub(r"\s", "", teks)
+        if bersih != teks:
+            posisi = kotak.cursorPosition() - (len(teks) - len(bersih))
+            kotak.setText(bersih)
+            kotak.setCursorPosition(posisi)  # kursor tetap di tempat, tidak loncat ke akhir
+
     # dipanggil saat checkbox dicentang / dilepas
     # s = nilai state dari signal stateChanged (tidak dipakai, tapi wajib diterima)
     def ubah_cek_tanggal(self, s):
@@ -328,7 +348,11 @@ class MainWindow(QMainWindow):
             tanggal = self.filter_tanggal.date().toString("yyyy-MM-dd")
 
         # bindValue(":placeholder", nilai) = isi placeholder yang ada di prepare()
-        self.query.bindValue(":nama_barang", self.filter_nama_barang.text())
+        # validasi (pola w12): re.sub(r"[\W_]+", "", ...) buang semua yang BUKAN huruf/angka
+        # \W = karakter selain huruf, angka, dan _ ; ditambah _ supaya underscore ikut dibuang
+        # jadi simbol seperti ' % _ - . dan spasi tidak ikut terbaca oleh query
+        nama_barang = re.sub(r"[\W_]+", "", self.filter_nama_barang.text())
+        self.query.bindValue(":nama_barang", nama_barang)
         self.query.bindValue(":tanggal", tanggal)
         self.query.exec()                          # jalankan query
         self.model_transaksi.setQuery(self.query)  # hasil query jadi isi tabel

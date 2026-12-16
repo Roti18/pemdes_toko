@@ -1,4 +1,5 @@
 import os
+import re
 import sqlite3
 import sys
 
@@ -233,7 +234,8 @@ class MainWindow(QMainWindow):
         if self.cek_tanggal.isChecked():
             tanggal = self.filter_tanggal.date().toString("yyyy-MM-dd")
 
-        self.query.bindValue(":nama_barang", self.filter_nama_barang.text())
+        nama_barang = re.sub(r"[\W_]+", "", self.filter_nama_barang.text())
+        self.query.bindValue(":nama_barang", nama_barang)
         self.query.bindValue(":tanggal", tanggal)
         self.query.exec()
         self.model_transaksi.setQuery(self.query)
@@ -242,6 +244,10 @@ class MainWindow(QMainWindow):
         self.model_barang.revertAll()
         self.model_barang.insertRow(self.model_barang.rowCount())
         self.mapper.toLast()
+        self.nama_barang.clear()
+        self.harga.clear()
+        self.satuan.clear()
+        self.stok.clear()
         self.nama_barang.setFocus()
 
     def batal_record(self):
@@ -249,10 +255,13 @@ class MainWindow(QMainWindow):
         self.mapper.toFirst()
 
     def simpan_record(self):
-        if self.nama_barang.text() == "" or self.satuan.text() == "":
-            QMessageBox.warning(
-                self, "Data tidak valid", "Nama barang dan satuan wajib diisi."
-            )
+        if (
+            self.nama_barang.text() == ""
+            or self.satuan.text() == ""
+            or self.harga.text() == ""
+            or self.stok.text() == ""
+        ):
+            QMessageBox.warning(self, "Data tidak valid", "Semua field wajib diisi.")
             return
         try:
             int(self.harga.text())
